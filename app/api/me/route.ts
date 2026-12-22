@@ -1,9 +1,11 @@
-import { NextRequest, NextResponse } from "next/server";
+import { connection, NextRequest, NextResponse } from "next/server";
 import jwt from "jsonwebtoken"
 import { connectDB } from "@/lib/connectDb";
 import User from "@/models/user.model";
 
 export async function GET(req: NextRequest) {
+    await connection();
+
     try {
         const authHeader = req.headers.get("Authorization");
 

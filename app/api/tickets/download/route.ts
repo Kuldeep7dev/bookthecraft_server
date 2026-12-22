@@ -3,9 +3,11 @@ import generateTicket from "@/lib/generateTicket";
 import { verifyTicketToken } from "@/lib/ticketToken";
 import Booking from "@/models/booking.model";
 import mongoose from "mongoose";
-import { NextRequest, NextResponse } from "next/server";
+import { connection, NextRequest, NextResponse } from "next/server";
 
 export async function GET(req: NextRequest) {
+    await connection();
+
     try {
         const token = req.nextUrl.searchParams.get("token");
 
