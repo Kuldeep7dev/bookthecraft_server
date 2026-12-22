@@ -1,0 +1,33 @@
+
+@import "tailwindcss";
+
+:root {
+  --primary: #ffffff;
+  --secondary: #9717FA;
+
+  --success: #16a34a;
+  --warning: #f59e0b;
+  --danger: #dc2626;
+}
+
+@theme inline {
+  --color-primary: var(--primary);
+  --color-secondary: var(--secondary);
+
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+
+  --font-mono: var(--font-space-mono);
+}
+
+body {
+  background: var(--primary);
+  color: black;
+  font-family: var(--font-mono);
+}
+
+::selection {
+  background-color: black;
+  color: white;
+}
