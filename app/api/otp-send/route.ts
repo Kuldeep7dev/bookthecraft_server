@@ -1,9 +1,9 @@
+
 import { transporter } from "@/lib/mailer";
 import { generateOtp, hashOtp } from "@/lib/otp";
 import redis from "@/lib/redis";
 import { otpTemplate } from "@/templates/otp-template";
 import { NextRequest, NextResponse } from "next/server";
-
 
 export async function POST(req: NextRequest) {
     try {
@@ -17,45 +17,49 @@ export async function POST(req: NextRequest) {
                 { message: "Challenge ID required" },
                 { status: 400 }
             );
-        };
+        }
 
-        const challangeKey = `login:challange:${challengeId}`;
+        const challengeKey = `login:challange:${challengeId}`;
 
-        const challangeData = await redis.get(challangeKey);
+        const challengeData = await redis.get<{
+            userId: string;
+            email: string;
+            name: string;
+        }>(challengeKey);
 
-        if (!challangeData) {
+        if (!challengeData) {
             return NextResponse.json(
                 { message: "Login challenge expired or invalid" },
                 { status: 401 }
             );
-        };
+        }
 
-        const { userId, email, name } = JSON.parse(challangeData);
+        const { userId, email, name } = challengeData;
 
         if (!userId || !email) {
             return NextResponse.json(
-                { message: "Invalid login challange" },
+                { message: "Invalid login challenge" },
                 { status: 401 }
             );
-        };
+        }
 
         const cooldownKey = `login:otp-cooldown:${challengeId}`;
 
         const cooldown = await redis.set(
             cooldownKey,
             "1",
-            "EX",
-            60,
-            "NX"
+            {
+                ex: 60,
+                nx: true
+            }
         );
-
 
         if (cooldown !== "OK") {
             return NextResponse.json(
                 { message: "Please wait before requesting another OTP" },
                 { status: 429 }
             );
-        };
+        }
 
         const otp = generateOtp();
         const otpHash = hashOtp(otp);
@@ -69,8 +73,7 @@ export async function POST(req: NextRequest) {
                 otpHash,
                 attempts: 0,
             }),
-            "EX",
-            "60"
+            { ex: 60 }
         );
 
         try {
@@ -83,24 +86,27 @@ export async function POST(req: NextRequest) {
                     otp,
                     expiresIn: 1
                 })
-            })
+            });
         } catch (error) {
             await redis.del(otpKey);
             await redis.del(cooldownKey);
-            throw { error };
-        };
+            throw error;
+        }
 
-
-        return NextResponse.json({
-            message: "OTP sent Successfully",
-            expireIn: 60,
-        }, { status: 200 });
+        return NextResponse.json(
+            {
+                message: "OTP sent Successfully",
+                expireIn: 60,
+            },
+            { status: 200 }
+        );
 
     } catch (error) {
-        console.log(error);
+        console.error(error);
 
-        return NextResponse.json({
-            message: "Failed to sent OTP"
-        }, { status: 500 })
+        return NextResponse.json(
+            { message: "Failed to send OTP" },
+            { status: 500 }
+        );
     }
 }

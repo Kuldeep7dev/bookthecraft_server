@@ -1,10 +1,11 @@
+
 import { connectDB } from "@/lib/connectDb";
 import { hashOtp } from "@/lib/otp";
 import redis from "@/lib/redis";
 import User from "@/models/user.model";
 import { timingSafeEqual } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
-import jwt from "jsonwebtoken"
+import jwt from "jsonwebtoken";
 
 export async function POST(req: NextRequest) {
     try {
@@ -17,65 +18,80 @@ export async function POST(req: NextRequest) {
             !/^\d{6}$/.test(otp)
         ) {
             return NextResponse.json(
-                { message: "Valid challange ID and 6-digits OTP required" },
+                { message: "Valid challenge ID and 6-digit OTP required" },
                 { status: 400 }
             );
-        };
+        }
 
-        const challangeKey = `login:challange:${challengeId}`;
-        const challangeData = await redis.get(challangeKey);
+        const challengeKey = `login:challange:${challengeId}`;
 
-        if (!challangeData) {
+        const challengeData = await redis.get<{
+            userId: string;
+            email: string;
+            name: string;
+        }>(challengeKey);
+
+        if (!challengeData) {
             return NextResponse.json(
-                { message: "Login challange expire or invalid" },
-                { status: 201 }
+                { message: "Login challenge expired or invalid" },
+                { status: 401 }
             );
-        };
+        }
 
-        const { userId } = JSON.parse(challangeData);
+        const { userId } = challengeData;
 
         const otpKey = `login:otp:${challengeId}`;
-        const otpData = await redis.get(otpKey);
+
+        const otpData = await redis.get<{
+            userId: string;
+            otpHash: string;
+            attempts: number;
+        }>(otpKey);
 
         if (!otpData) {
             return NextResponse.json(
                 { message: "OTP expired or not found" },
                 { status: 401 }
             );
-        };
+        }
 
-        const storedOtp = JSON.parse(otpData);
-
-        if (storedOtp.userId !== userId) {
+        if (otpData.userId !== userId) {
             return NextResponse.json(
                 { message: "Invalid OTP verification request" },
                 { status: 401 }
             );
-        };
+        }
 
         const submittedHash = hashOtp(otp);
 
         const submittedBuffer = Buffer.from(submittedHash, "hex");
-        const storedBuffer = Buffer.from(storedOtp.otpHash, "hex");
+        const storedBuffer = Buffer.from(otpData.otpHash, "hex");
 
         const isValid =
             submittedBuffer.length === storedBuffer.length &&
             timingSafeEqual(submittedBuffer, storedBuffer);
 
-        const attemptsKey = `login:challange:${challengeId}`;
+        const attemptsKey = `login:otp-attempts:${challengeId}`;
 
         if (!isValid) {
             const attempts = await redis.incr(attemptsKey);
 
+            if (attempts === 1) {
+                await redis.expire(attemptsKey, 60);
+            }
+
             if (attempts >= 5) {
                 await redis.del(
-                    challangeKey,
+                    challengeKey,
                     otpKey,
-                    attemptsKey
+                    attemptsKey,
+                    `login:otp-cooldown:${challengeId}`
                 );
 
                 return NextResponse.json(
-                    { message: "Maximum OTP attempts exceeded. Login again." },
+                    {
+                        message: "Maximum OTP attempts exceeded. Login again."
+                    },
                     { status: 429 }
                 );
             }
@@ -84,25 +100,24 @@ export async function POST(req: NextRequest) {
                 {
                     message: "Incorrect OTP",
                     attemptsRemaining: 5 - attempts
-                }
+                },
+                { status: 401 }
             );
-        };
-
+        }
 
         await connectDB();
-
 
         const user = await User.findById(userId).select("_id name email");
 
         if (!user) {
             await redis.del(
-                challangeKey,
+                challengeKey,
                 otpKey,
                 attemptsKey
             );
 
             return NextResponse.json(
-                { message: "User not Found" },
+                { message: "User not found" },
                 { status: 404 }
             );
         }
@@ -120,16 +135,15 @@ export async function POST(req: NextRequest) {
         );
 
         await redis.del(
-            challangeKey,
+            challengeKey,
             otpKey,
             attemptsKey,
-            `login:otpcooldown:${challengeId}`
+            `login:otp-cooldown:${challengeId}`
         );
-
 
         return NextResponse.json(
             {
-                message: "Login successfull",
+                message: "Login successful",
                 accessToken,
                 refreshToken,
                 user: {
@@ -141,10 +155,13 @@ export async function POST(req: NextRequest) {
             },
             { status: 200 }
         );
+
     } catch (error) {
+        console.error("OTP verification error:", error);
+
         return NextResponse.json(
-            { message: "OTP verification Failed" },
+            { message: "OTP verification failed" },
             { status: 500 }
-        )
+        );
     }
 }
