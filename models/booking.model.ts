@@ -1,16 +1,8 @@
-import mongoose, { Model, Types } from "mongoose";
+import mongoose, { Model, Schema, Types } from "mongoose";
 
 export interface IBooking {
-    userId: {
-        _id: Types.ObjectId;
-        name: string;
-        email: string;
-    };
-    movieId: {
-        _id: Types.ObjectId;
-        title: string;
-        image: string;
-    };
+    userId: Types.ObjectId;
+    movieId: Types.ObjectId;
     ticketsPerUser: number;
     totalAmount: number;
     bookingStatus: "confirmed" | "cancelled";
@@ -19,13 +11,13 @@ export interface IBooking {
 
 const bookingScheme = new mongoose.Schema<IBooking>({
     userId: {
-        type: mongoose.Schema.Types.ObjectId,
+        type: Schema.Types.ObjectId,
         ref: "User",
         required: true
     },
 
     movieId: {
-        type: mongoose.Schema.Types.ObjectId,
+        type: Schema.Types.ObjectId,
         ref: "Movie",
         required: true
     },

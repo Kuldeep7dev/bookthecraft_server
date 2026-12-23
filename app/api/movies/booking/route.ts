@@ -1,4 +1,3 @@
-
 import { connectDB } from "@/lib/connectDb";
 import { transporter } from "@/lib/mailer";
 import Booking from "@/models/booking.model";
@@ -7,23 +6,52 @@ import { createTicketToken } from "@/lib/ticketToken";
 import { ticketTemplate } from "@/templates/ticketTemplete";
 import mongoose from "mongoose";
 import { NextRequest, NextResponse } from "next/server";
+import jwt from "jsonwebtoken";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
     try {
-        const booking = await Booking.find();
+        await connectDB();
+
+        const authHeader = req.headers.get("authorization");
+
+        if (!authHeader?.startsWith("Bearer ")) {
+            return NextResponse.json(
+                { message: "Unauthorized" },
+                { status: 401 }
+            );
+        };
+
+        const token = authHeader.split(" ")[1];
+        const decoded = jwt.verify(
+            token,
+            process.env.JWT_ACCESS_SECRET!
+        ) as { userId: string };
+
+        const booking = await Booking.find({
+            userId: new mongoose.Types.ObjectId(decoded.userId)
+        });
 
         return NextResponse.json(
             {
                 message: "Here is your booking",
-                booking: booking
+                booking
             },
             { status: 200 }
-        )
+        );
+
+
     } catch (error) {
+        if (error instanceof jwt.JsonWebTokenError) {
+            return NextResponse.json(
+                { message: "Invalid or expired token" },
+                { status: 401 }
+            )
+        }
+
         return NextResponse.json(
             { message: "Something went wrong" },
             { status: 500 }
-        )
+        );
     }
 }
 
