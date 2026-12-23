@@ -8,6 +8,25 @@ import { ticketTemplate } from "@/templates/ticketTemplete";
 import mongoose from "mongoose";
 import { NextRequest, NextResponse } from "next/server";
 
+export async function GET() {
+    try {
+        const booking = await Booking.find();
+
+        return NextResponse.json(
+            {
+                message: "Here is your booking",
+                booking: booking
+            },
+            { status: 200 }
+        )
+    } catch (error) {
+        return NextResponse.json(
+            { message: "Something went wrong" },
+            { status: 500 }
+        )
+    }
+}
+
 export async function POST(req: NextRequest) {
     let session: mongoose.ClientSession | null = null;
 
